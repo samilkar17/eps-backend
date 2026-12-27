@@ -77,14 +77,28 @@ Para cambiar únicamente el nombre del usuario de prueba `user-001`, envía este
 
 El endpoint admite `name`, `phone` y `email`. Conserva los campos omitidos y excluye la contraseña en la respuesta. Intentar modificar `role`, `password` o `isActive` produce un 400.
 
-**Limitación conocida en afiliados** · El [DTO de actualización de afiliados](src/affiliates/dto/update-affiliate.dto.ts) utiliza `OmitType` y conserva la obligatoriedad de `name` y `phone`. Para probar `PATCH /affiliates/afi-001`, envía ambos campos. Un cambio de nombre aislado devuelve 400.
+### Actualizar parcialmente un afiliado
+
+El [DTO de actualización](src/affiliates/dto/update-affiliate.dto.ts) combina `PickType` y `PartialType` para admitir únicamente `name`, `phone` y `email`. Envía al menos uno de estos campos. Los que omitas conservan su valor.
+
+Para cambiar solo el nombre, envía este cuerpo a `PATCH /affiliates/afi-001`.
 
 ```json
 {
-  "name": "Laura Marcela",
-  "phone": "3101234567"
+  "name": "Laura Marcela"
 }
 ```
+
+La API devuelve 200 con el afiliado actualizado. Puedes comprobar el cambio con `GET /affiliates/afi-001`.
+
+| Cuerpo del PATCH | Resultado |
+| --- | --- |
+| `{"phone":"3101234567"}` | 200 · Guarda el teléfono como `+573101234567` |
+| `{"email":null}` | 200 · Elimina el correo |
+| `{}`, `{"name":null}` o `{"phone":null}` | 400 · Rechaza la solicitud |
+| `{"status":"inactivo"}` | 400 · El estado queda fuera de los campos editables |
+
+El registro mediante `POST /affiliates` sigue exigiendo nombre y teléfono.
 
 ### Reglas de afiliación y errores
 
@@ -148,7 +162,7 @@ El proyecto usa NestJS 12 con Express y TypeScript 6. Las validaciones y transfo
 
 ## Próximos pasos
 
-- [ ] Recuperar la actualización parcial de afiliados y comprobar los campos omitidos y nulos.
+- [x] Recuperar la actualización parcial de afiliados y comprobar los campos omitidos y nulos.
 - [ ] Incorporar una operación de escritura al repositorio de usuarios.
 - [ ] Implementar persistencia con PostgreSQL y Prisma, incluidas migraciones y restricciones de unicidad.
 - [ ] Incorporar autenticación y autorización antes de exponer datos de usuarios.
