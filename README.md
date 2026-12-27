@@ -2,131 +2,154 @@
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+# EPS Backend
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+API REST de aprendizaje para gestionar afiliados y actualizar perfiles de usuario en el contexto de una EPS colombiana. El proyecto explora cómo separar la validación HTTP, las reglas de negocio y el acceso a datos con NestJS y TypeScript.
 
-## Description
+**Estado actual** · Ejecución local, almacenamiento en memoria y rutas sin autenticación. Al reiniciar el proceso se recuperan los registros iniciales. Usa exclusivamente datos ficticios.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+[Inicio rápido](#inicio-rápido) · [API](#api) · [Arquitectura](#arquitectura) · [Próximos pasos](#próximos-pasos)
 
-## Project setup
+## Inicio rápido
+
+Entorno de referencia con Node.js 26.15.0, npm 10.5.2 y Git. El CLI de Nest se instala con las dependencias del proyecto.
 
 ```bash
-$ npm install
+git clone https://github.com/samilkar17/eps-backend.git
+cd eps-backend
+npm ci
+npm run start:dev
 ```
 
-## Compile and run the project
+Abre [localhost:3000/affiliates](http://localhost:3000/affiliates) para consultar el listado inicial. Puedes configurar otro puerto mediante la variable de entorno `PORT`. La aplicación arranca sin base de datos, Docker ni cuenta de AWS.
 
-```bash
-# development
-$ npm run start
+| Comando | Uso |
+| --- | --- |
+| `npm run start:dev` | Inicia el servidor y recarga los cambios |
+| `npm run build` | Compila la aplicación en `dist/` |
+| `npm run start:prod` | Ejecuta la aplicación compilada |
 
-# watch mode
-$ npm run start:dev
+## API
 
-# production mode
-$ npm run start:prod
+La URL base local es `http://localhost:3000`. Envía los cuerpos de las peticiones con `Content-Type: application/json`.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| GET | `/` | 200 · Mensaje de inicio |
+| GET | `/affiliates` | 200 · Lista de afiliados con edad calculada |
+| GET | `/affiliates?status=activo` | 200 · Filtro por `activo` o `inactivo` |
+| GET | `/affiliates/:affiliateId` | 200 · Detalle de un afiliado |
+| POST | `/affiliates` | 201 · Afiliado creado con estado `activo` |
+| PATCH | `/affiliates/:affiliateId` | 200 · Afiliado actualizado |
+| DELETE | `/affiliates/:affiliateId` | 204 · Eliminación sin cuerpo de respuesta |
+| PATCH | `/users/:userId` | 200 · Perfil actualizado |
+
+### Registrar y consultar un afiliado
+
+En una segunda terminal de PowerShell, ejecuta este ejemplo con el servidor activo. La consulta utiliza el identificador generado por el POST.
+
+```powershell
+$base = 'http://localhost:3000'
+$datos = @{
+  name = 'Ana Torres'
+  documentType = 'CC'
+  documentNumber = '1098765432'
+  birthDate = '1995-05-15'
+  phone = '3001234567'
+  email = ' Ana@EXAMPLE.COM '
+} | ConvertTo-Json
+
+$afiliado = Invoke-RestMethod -Method Post -Uri "$base/affiliates" -ContentType 'application/json' -Body $datos
+Invoke-RestMethod -Uri "$base/affiliates/$($afiliado.id)"
 ```
 
-## Run tests
+La respuesta incluye el teléfono `+573001234567`, el correo `Ana@example.com` y la edad en años cumplidos a la fecha de Colombia. Si repites el POST durante la misma ejecución, recibirás **409 Conflict** por la combinación de tipo y número de documento.
 
-```bash
-# unit tests
-$ npm run test
+### Actualizar un perfil
 
-# e2e tests
-$ npm run test:e2e
+Para cambiar únicamente el nombre del usuario de prueba `user-001`, envía este cuerpo a `PATCH /users/user-001`.
 
-# test coverage
-$ npm run test:cov
+```json
+{
+  "name": "Ana Torres"
+}
 ```
 
-## Deployment
+El endpoint admite `name`, `phone` y `email`. Conserva los campos omitidos y excluye la contraseña en la respuesta. Intentar modificar `role`, `password` o `isActive` produce un 400.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+**Limitación conocida en afiliados** · El [DTO de actualización de afiliados](src/affiliates/dto/update-affiliate.dto.ts) utiliza `OmitType` y conserva la obligatoriedad de `name` y `phone`. Para probar `PATCH /affiliates/afi-001`, envía ambos campos. Un cambio de nombre aislado devuelve 400.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```json
+{
+  "name": "Laura Marcela",
+  "phone": "3101234567"
+}
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### Reglas de afiliación y errores
 
-## Observability
+Las siguientes reglas pertenecen al ejercicio y pueden evolucionar con el modelo de negocio.
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+- **Documento.** Se recibe como texto de 6 a 12 caracteres. CC, TI y CE admiten dígitos. El pasaporte (PA) también admite letras.
+- **Nacimiento.** Se valida el formato `YYYY-MM-DD`, la existencia de la fecha y que no sea futura. La edad se calcula al construir la respuesta.
+- **Contacto.** Se normaliza el celular colombiano con el prefijo `+57`. El correo es opcional y solo su dominio se convierte a minúsculas.
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+| Código | Caso reproducible |
+| --- | --- |
+| 400 Bad Request | Enviar un PATCH vacío, un campo no permitido o consultar `?status=pendiente` |
+| 404 Not Found | Consultar un identificador de afiliado inexistente |
+| 409 Conflict | Registrar dos veces el mismo tipo y número de documento |
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+## Arquitectura
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+El [módulo raíz](src/app.module.ts) agrupa afiliados y usuarios. El [ValidationPipe global](src/main.ts) transforma las entradas y rechaza propiedades ajenas al DTO. En los PATCH, [NonEmptyBodyPipe](src/common/pipes/non-empty-body/non-empty-body.pipe.ts) comprueba que haya al menos un valor distinto de `undefined`.
 
-```bash
-$ npx @nestjs/observe link
+### Recorrido de una actualización de usuario
+
+```mermaid
+flowchart TD
+    A["PATCH /users/:userId"] --> B["ValidationPipe y NonEmptyBodyPipe"]
+    B --> C["UsersController"]
+    C --> D["UsersService.update"]
+    D --> E["UsersRepository.findById"]
+    E --> F["InMemoryUsersRepository"]
+    F --> G[("Usuarios en memoria")]
+    D --> H["UsersController construye UserResponseDto"]
+    H --> I["200 OK"]
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+**Inyección de dependencias.** [UsersModule](src/users/users.module.ts) registra la clase abstracta [UsersRepository](src/users/repositories/user.repository.ts) como identificador de inyección. Nest entrega una instancia de [InMemoryUsersRepository](src/users/repositories/in-memory-users.repository.ts) al servicio.
 
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
+```typescript
+{
+  provide: UsersRepository,
+  useClass: InMemoryUsersRepository,
+}
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+**Alcance del patrón repositorio.** El contrato actual cubre la consulta por identificador. [UsersService](src/users/users.service.ts) modifica la referencia devuelta por el arreglo. Antes de migrar a PostgreSQL habrá que agregar una operación de escritura explícita al contrato. [AffiliatesService](src/affiliates/affiliates.service.ts) todavía gestiona su propia colección.
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+**Respuestas HTTP.** [AffiliateResponseDto](src/affiliates/dto/affiliate-response.dto.ts) calcula la edad y [UserResponseDto](src/users/dto/user-response.dto.ts) selecciona los campos públicos del usuario mediante asignaciones explícitas.
 
-## Resources
+### Organización del código
 
-Check out a few resources that may come in handy when working with NestJS:
+```text
+src/
+├── affiliates/   CRUD, filtros, validadores y DTOs de afiliados
+├── common/       Pipes compartidos entre módulos
+├── data/         Registros iniciales de usuarios
+├── users/        Perfiles, servicio y repositorios
+├── utils/        Utilidades de fecha para Colombia
+├── app.module.ts
+└── main.ts
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+El proyecto usa NestJS 12 con Express y TypeScript 6. Las validaciones y transformaciones usan `class-validator` y `class-transformer`. Los DTOs reutilizan campos con `@nestjs/mapped-types` y el cálculo de edad utiliza `date-fns`. Consulta [package.json](package.json) para ver las dependencias y los scripts.
 
-## Support
+## Próximos pasos
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- [ ] Recuperar la actualización parcial de afiliados y comprobar los campos omitidos y nulos.
+- [ ] Incorporar una operación de escritura al repositorio de usuarios.
+- [ ] Implementar persistencia con PostgreSQL y Prisma, incluidas migraciones y restricciones de unicidad.
+- [ ] Incorporar autenticación y autorización antes de exponer datos de usuarios.
+- [ ] Documentar la API con OpenAPI y preparar un despliegue de demostración en AWS.
