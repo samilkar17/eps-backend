@@ -1,37 +1,76 @@
 <p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
+  <a href="https://nestjs.com/"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="NestJS logo" /></a>
 </p>
 
 # EPS Backend
 
-API REST de aprendizaje para gestionar afiliados y actualizar perfiles de usuario en el contexto de una EPS colombiana. El proyecto explora cómo separar la validación HTTP, las reglas de negocio y el acceso a datos con NestJS y TypeScript.
+API REST de aprendizaje para gestionar afiliados de una EPS colombiana. El proyecto aplica NestJS, TypeScript, Prisma ORM y PostgreSQL para separar la validación HTTP, las reglas de negocio y la persistencia.
 
-**Estado actual** · Ejecución local, almacenamiento en memoria y rutas sin autenticación. Al reiniciar el proceso se recuperan los registros iniciales. Usa exclusivamente datos ficticios.
+**Estado actual.** El CRUD de afiliados persiste en PostgreSQL. El módulo de usuarios conserva un repositorio en memoria sin datos iniciales. La API todavía no tiene autenticación. Utiliza datos ficticios para los ejercicios.
 
-[Inicio rápido](#inicio-rápido) · [API](#api) · [Arquitectura](#arquitectura) · [Próximos pasos](#próximos-pasos)
+[Inicio rápido](#inicio-rápido) · [API](#api) · [Arquitectura](#arquitectura) · [Migraciones](#migraciones) · [Próximos pasos](#próximos-pasos)
 
 ## Inicio rápido
 
-Entorno de referencia con Node.js 26.15.0, npm 10.5.2 y Git. El CLI de Nest se instala con las dependencias del proyecto.
+Necesitas Node.js compatible con Prisma 7 (24.15 o posterior en la rama 24, o 26 o posterior), npm, Git y Docker Desktop con PostgreSQL disponible.
 
-```bash
+### 1. Instalar dependencias
+
+```powershell
 git clone https://github.com/samilkar17/eps-backend.git
 cd eps-backend
 npm ci
+```
+
+### 2. Preparar PostgreSQL
+
+Si ya tienes el contenedor `eps-postgres` con la base `eps_db`, puedes reutilizarlo. Para una instalación local nueva, inicia Docker Desktop y ejecuta
+
+```powershell
+$env:POSTGRES_PASSWORD = Read-Host 'Contraseña local de PostgreSQL'
+docker run -d --name eps-postgres --restart unless-stopped -e POSTGRES_USER=eps_admin -e POSTGRES_PASSWORD -e POSTGRES_DB=eps_db -p 127.0.0.1:5432:5432 -v eps_postgres_data:/var/lib/postgresql/data postgres:17
+Remove-Item Env:POSTGRES_PASSWORD
+```
+
+El volumen `eps_postgres_data` conserva los datos al reemplazar el contenedor. El puerto publicado permite conectar el backend que se ejecuta en Windows.
+
+### 3. Configurar la conexión
+
+Crea `.env` en la raíz del proyecto con `DATABASE_URL`. Sustituye el marcador por la contraseña local que elegiste.
+
+```dotenv
+DATABASE_URL="postgresql://eps_admin:TU_CONTRASENA@127.0.0.1:5432/eps_db?schema=public"
+```
+
+Si la contraseña contiene caracteres especiales, codifícalos para una URL. El archivo `.env` es local y no se versiona. Prisma y `PrismaService` leen `DATABASE_URL`; las variables `DB_*` del ejemplo anterior no configuran la conexión actual.
+
+### 4. Aplicar las migraciones y generar el cliente
+
+Para una base nueva o que ya tenga este historial de migraciones aplicado, ejecuta
+
+```powershell
+npx prisma migrate deploy
+npx prisma generate
+```
+
+### 5. Iniciar la API
+
+```powershell
 npm run start:dev
 ```
 
-Abre [localhost:3000/affiliates](http://localhost:3000/affiliates) para consultar el listado inicial. Puedes configurar otro puerto mediante la variable de entorno `PORT`. La aplicación arranca sin base de datos, Docker ni cuenta de AWS.
+Consulta [localhost:3000/affiliates](http://localhost:3000/affiliates). Una base nueva devuelve una lista vacía hasta registrar afiliados. Puedes cambiar el puerto HTTP con `PORT`.
 
 | Comando | Uso |
 | --- | --- |
-| `npm run start:dev` | Inicia el servidor y recarga los cambios |
-| `npm run build` | Compila la aplicación en `dist/` |
+| `npm run start:dev` | Inicia NestJS y recarga los cambios |
+| `npm run build` | Genera Prisma Client mediante `prebuild` y compila |
 | `npm run start:prod` | Ejecuta la aplicación compilada |
+| `npx prisma migrate status` | Consulta el estado de las migraciones |
 
 ## API
 
-La URL base local es `http://localhost:3000`. Envía los cuerpos de las peticiones con `Content-Type: application/json`.
+La URL base local es `http://localhost:3000`. Envía los cuerpos con `Content-Type: application/json`.
 
 | Método | Ruta | Resultado |
 | --- | --- | --- |
@@ -40,13 +79,13 @@ La URL base local es `http://localhost:3000`. Envía los cuerpos de las peticion
 | GET | `/affiliates?status=activo` | 200 · Filtro por `activo` o `inactivo` |
 | GET | `/affiliates/:affiliateId` | 200 · Detalle de un afiliado |
 | POST | `/affiliates` | 201 · Afiliado creado con estado `activo` |
-| PATCH | `/affiliates/:affiliateId` | 200 · Afiliado actualizado |
+| PATCH | `/affiliates/:affiliateId` | 200 · Actualización parcial |
 | DELETE | `/affiliates/:affiliateId` | 204 · Eliminación sin cuerpo de respuesta |
-| PATCH | `/users/:userId` | 200 · Perfil actualizado |
+| PATCH | `/users/:userId` | Actualización de usuario en memoria; no hay usuarios iniciales |
 
 ### Registrar y consultar un afiliado
 
-En una segunda terminal de PowerShell, ejecuta este ejemplo con el servidor activo. La consulta utiliza el identificador generado por el POST.
+Con el servidor activo, ejecuta en otra terminal de PowerShell
 
 ```powershell
 $base = 'http://localhost:3000'
@@ -63,107 +102,89 @@ $afiliado = Invoke-RestMethod -Method Post -Uri "$base/affiliates" -ContentType 
 Invoke-RestMethod -Uri "$base/affiliates/$($afiliado.id)"
 ```
 
-La respuesta incluye el teléfono `+573001234567`, el correo `Ana@example.com` y la edad en años cumplidos a la fecha de Colombia. Si repites el POST durante la misma ejecución, recibirás **409 Conflict** por la combinación de tipo y número de documento.
+La respuesta incluye el UUID generado por PostgreSQL, el teléfono normalizado, el correo y la edad calculada a la fecha de Colombia. Repetir el POST con el mismo tipo y número de documento devuelve **409 Conflict**. Reiniciar NestJS conserva el afiliado.
 
-### Actualizar un perfil
+### Actualización parcial
 
-Para cambiar únicamente el nombre del usuario de prueba `user-001`, envía este cuerpo a `PATCH /users/user-001`.
-
-```json
-{
-  "name": "Ana Torres"
-}
-```
-
-El endpoint admite `name`, `phone` y `email`. Conserva los campos omitidos y excluye la contraseña en la respuesta. Intentar modificar `role`, `password` o `isActive` produce un 400.
-
-### Actualizar parcialmente un afiliado
-
-El [DTO de actualización](src/affiliates/dto/update-affiliate.dto.ts) combina `PickType` y `PartialType` para admitir únicamente `name`, `phone` y `email`. Envía al menos uno de estos campos. Los que omitas conservan su valor.
-
-Para cambiar solo el nombre, envía este cuerpo a `PATCH /affiliates/afi-001`.
-
-```json
-{
-  "name": "Laura Marcela"
-}
-```
-
-La API devuelve 200 con el afiliado actualizado. Puedes comprobar el cambio con `GET /affiliates/afi-001`.
+El [DTO de actualización](src/affiliates/dto/update-affiliate.dto.ts) admite `name`, `phone` y `email`. Envía al menos uno de estos campos a `PATCH /affiliates/:affiliateId` usando el UUID recibido en el POST. Los campos omitidos conservan su valor.
 
 | Cuerpo del PATCH | Resultado |
 | --- | --- |
-| `{"phone":"3101234567"}` | 200 · Guarda el teléfono como `+573101234567` |
+| `{"name":"Ana Marcela Torres"}` | 200 · Actualiza el nombre |
+| `{"phone":"3101234567"}` | 200 · Guarda el celular con prefijo `+57` |
 | `{"email":null}` | 200 · Elimina el correo |
-| `{}`, `{"name":null}` o `{"phone":null}` | 400 · Rechaza la solicitud |
-| `{"status":"inactivo"}` | 400 · El estado queda fuera de los campos editables |
-
-El registro mediante `POST /affiliates` sigue exigiendo nombre y teléfono.
+| `{}`, `{"name":null}` o `{"phone":null}` | 400 · Solicitud inválida |
+| `{"status":"inactivo"}` | 400 · Campo fuera del PATCH |
 
 ### Reglas de afiliación y errores
 
-Las siguientes reglas pertenecen al ejercicio y pueden evolucionar con el modelo de negocio.
+- **Documento.** Texto de 6 a 12 caracteres. CC, TI y CE admiten dígitos; PA admite letras y dígitos. La combinación de tipo y número es única.
+- **Nacimiento.** Se valida el formato `YYYY-MM-DD`, la existencia de la fecha y que no sea futura.
+- **Contacto.** El celular se normaliza con `+57`. El correo es opcional y solo su dominio se convierte a minúsculas.
 
-- **Documento.** Se recibe como texto de 6 a 12 caracteres. CC, TI y CE admiten dígitos. El pasaporte (PA) también admite letras.
-- **Nacimiento.** Se valida el formato `YYYY-MM-DD`, la existencia de la fecha y que no sea futura. La edad se calcula al construir la respuesta.
-- **Contacto.** Se normaliza el celular colombiano con el prefijo `+57`. El correo es opcional y solo su dominio se convierte a minúsculas.
-
-| Código | Caso reproducible |
+| Código | Caso |
 | --- | --- |
-| 400 Bad Request | Enviar un PATCH vacío, un campo no permitido o consultar `?status=pendiente` |
-| 404 Not Found | Consultar un identificador de afiliado inexistente |
-| 409 Conflict | Registrar dos veces el mismo tipo y número de documento |
+| 400 Bad Request | Cuerpo inválido, UUID mal formado o `?status=pendiente` |
+| 404 Not Found | UUID válido sin afiliado correspondiente |
+| 409 Conflict | Tipo y número de documento duplicados |
 
 ## Arquitectura
 
-El [módulo raíz](src/app.module.ts) agrupa afiliados y usuarios. El [ValidationPipe global](src/main.ts) transforma las entradas y rechaza propiedades ajenas al DTO. En los PATCH, [NonEmptyBodyPipe](src/common/pipes/non-empty-body/non-empty-body.pipe.ts) comprueba que haya al menos un valor distinto de `undefined`.
+El [módulo raíz](src/app.module.ts) registra la configuración y los módulos. El [ValidationPipe global](src/main.ts) transforma las entradas y rechaza propiedades ajenas al DTO.
 
-### Recorrido de una actualización de usuario
+### Persistencia de afiliados
 
 ```mermaid
 flowchart TD
-    A["PATCH /users/:userId"] --> B["ValidationPipe y NonEmptyBodyPipe"]
-    B --> C["UsersController"]
-    C --> D["UsersService.update"]
-    D --> E["UsersRepository.findById"]
-    E --> F["InMemoryUsersRepository"]
-    F --> G[("Usuarios en memoria")]
-    D --> H["UsersController construye UserResponseDto"]
-    H --> I["200 OK"]
+    A["AffiliatesController"] --> B["AffiliatesService"]
+    B --> C["AffiliateRepository (contrato)"]
+    C -. "implementación inyectada" .-> D["PrismaAffiliateRepository"]
+    D --> E["PrismaService"]
+    E --> F[("PostgreSQL")]
 ```
 
-**Inyección de dependencias.** [UsersModule](src/users/users.module.ts) registra la clase abstracta [UsersRepository](src/users/repositories/user.repository.ts) como identificador de inyección. Nest entrega una instancia de [InMemoryUsersRepository](src/users/repositories/in-memory-users.repository.ts) al servicio.
+[AffiliatesModule](src/affiliates/affiliates.module.ts) registra `AffiliateRepository` con `PrismaAffiliateRepository` como implementación. El servicio define el estado inicial y traduce el documento duplicado a una respuesta HTTP 409. El repositorio convierte entre el modelo de Prisma y la interfaz de afiliado, incluida la fecha de nacimiento.
 
-```typescript
-{
-  provide: UsersRepository,
-  useClass: InMemoryUsersRepository,
-}
-```
+[DatabaseModule](src/database/database.module.ts) exporta [PrismaService](src/database/prisma/prisma.service.ts), que administra el cliente y su conexión. PostgreSQL garantiza la unicidad del documento mediante un índice compuesto.
 
-**Alcance del patrón repositorio.** El contrato actual cubre la consulta por identificador. [UsersService](src/users/users.service.ts) modifica la referencia devuelta por el arreglo. Antes de migrar a PostgreSQL habrá que agregar una operación de escritura explícita al contrato. [AffiliatesService](src/affiliates/affiliates.service.ts) todavía gestiona su propia colección.
+### Usuarios
 
-**Respuestas HTTP.** [AffiliateResponseDto](src/affiliates/dto/affiliate-response.dto.ts) calcula la edad y [UserResponseDto](src/users/dto/user-response.dto.ts) selecciona los campos públicos del usuario mediante asignaciones explícitas.
+[UsersModule](src/users/users.module.ts) registra [InMemoryUsersRepository](src/users/repositories/in-memory-users.repository.ts) para el contrato `UsersRepository`. Este módulo aún no utiliza PostgreSQL y su colección está vacía.
 
 ### Organización del código
 
 ```text
+prisma/
+├── schema.prisma     Modelo y mapeos de PostgreSQL
+└── migrations/       Historial SQL
 src/
-├── affiliates/   CRUD, filtros, validadores y DTOs de afiliados
-├── common/       Pipes compartidos entre módulos
-├── data/         Registros iniciales de usuarios
-├── users/        Perfiles, servicio y repositorios
-├── utils/        Utilidades de fecha para Colombia
+├── affiliates/       CRUD, DTO, validadores y repositorio Prisma
+├── common/           Pipes compartidos
+├── database/         Módulo y servicio de Prisma
+├── users/            Perfiles y repositorio en memoria
+├── utils/            Utilidades de fecha para Colombia
 ├── app.module.ts
 └── main.ts
 ```
 
-El proyecto usa NestJS 12 con Express y TypeScript 6. Las validaciones y transformaciones usan `class-validator` y `class-transformer`. Los DTOs reutilizan campos con `@nestjs/mapped-types` y el cálculo de edad utiliza `date-fns`. Consulta [package.json](package.json) para ver las dependencias y los scripts.
+El proyecto utiliza NestJS 12, TypeScript, Prisma 7, `class-validator`, `class-transformer` y `date-fns`. El cliente generado se escribe en `src/generated/prisma` y se excluye de Git.
+
+## Migraciones
+
+El historial incluye `0_init` como estructura inicial y `complete_affiliate` para los campos de afiliación y su restricción única.
+
+En desarrollo, después de modificar `schema.prisma`, crea una migración con un nombre descriptivo y regenera el cliente
+
+```powershell
+npx prisma migrate dev --name nombre_del_cambio
+npx prisma generate
+```
+
+Revisa el SQL generado antes de aplicarlo cuando necesites adaptar datos existentes. Puedes generar la migración sin aplicarla con `--create-only`. La migración de ampliación requiere una tabla vacía o una preparación previa de los datos para las columnas obligatorias. Para aplicar migraciones ya versionadas en otros entornos, utiliza `npx prisma migrate deploy`.
 
 ## Próximos pasos
 
-- [x] Recuperar la actualización parcial de afiliados y comprobar los campos omitidos y nulos.
-- [ ] Incorporar una operación de escritura al repositorio de usuarios.
-- [ ] Implementar persistencia con PostgreSQL y Prisma, incluidas migraciones y restricciones de unicidad.
-- [ ] Incorporar autenticación y autorización antes de exponer datos de usuarios.
+- [x] Persistir el CRUD de afiliados con Prisma y PostgreSQL.
+- [ ] Incorporar persistencia al módulo de usuarios.
+- [ ] Incorporar autenticación y autorización.
 - [ ] Documentar la API con OpenAPI y preparar un despliegue de demostración en AWS.
