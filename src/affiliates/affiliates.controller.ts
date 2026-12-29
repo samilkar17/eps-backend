@@ -6,6 +6,7 @@ import {
   HttpCode,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -22,53 +23,62 @@ import { AffiliateResponseDto } from './dto/affiliate-response.dto';
 export class AffiliatesController {
   constructor(private readonly affiliatesService: AffiliatesService) {}
 
-  @Get()
-  findAll(
-    @Query('status', AffiliateStatusPipe) status?: AffiliateStatus,
-  ): AffiliateResponseDto[] {
-    const affiliates = this.affiliatesService.findAll(status);
+@Get()
+async findAll(
+  @Query('status', AffiliateStatusPipe) status?: AffiliateStatus,
+): Promise<AffiliateResponseDto[]> {
+  const affiliates = await this.affiliatesService.findAll(status);
 
-    return affiliates.map((affiliate) => new AffiliateResponseDto(affiliate));
+  return affiliates.map(
+    (affiliate) => new AffiliateResponseDto(affiliate),
+  );
+}
+
+@Get(':affiliateId')
+async findOne(
+  @Param('affiliateId', ParseUUIDPipe) id: string,
+): Promise<AffiliateResponseDto> {
+  const affiliate = await this.affiliatesService.findOne(id);
+
+  if (!affiliate) {
+    throw new NotFoundException(`No existe el afiliado: ${id}`);
   }
 
-  @Get(':affiliateId')
-  findOne(@Param('affiliateId') id: string): AffiliateResponseDto {
-    const affiliate = this.affiliatesService.findOne(id);
+  return new AffiliateResponseDto(affiliate);
+}
 
-    if (!affiliate) {
-      throw new NotFoundException(`No existe el afiliado: ${id}`);
-    }
-    return new AffiliateResponseDto(affiliate);
+@Post()
+async create(
+  @Body() body: CreateAffiliateDto,
+): Promise<AffiliateResponseDto> {
+  const affiliate = await this.affiliatesService.create(body);
+
+  return new AffiliateResponseDto(affiliate);
+}
+
+@Patch(':affiliateId')
+async update(
+  @Param('affiliateId', ParseUUIDPipe) id: string,
+  @Body(NonEmptyBodyPipe) body: UpdateAffiliateDto,
+): Promise<AffiliateResponseDto> {
+  const affiliate = await this.affiliatesService.update(id, body);
+
+  if (!affiliate) {
+    throw new NotFoundException(`No existe el afiliado: ${id}`);
   }
 
-  @Post()
-  create(
-    @Body()
-    body: CreateAffiliateDto,
-  ): AffiliateResponseDto {
-    const affiliate = this.affiliatesService.create(body);
-    return new AffiliateResponseDto(affiliate);
-  }
+  return new AffiliateResponseDto(affiliate);
+}
 
-  @Patch(':affiliateId')
-  update(
-    @Param('affiliateId') id: string,
-    @Body(NonEmptyBodyPipe) body: UpdateAffiliateDto,
-  ): AffiliateResponseDto {
-    const affiliate = this.affiliatesService.update(id, body);
+@Delete(':affiliateId')
+@HttpCode(204)
+async remove(
+  @Param('affiliateId', ParseUUIDPipe) id: string,
+): Promise<void> {
+  const removed = await this.affiliatesService.remove(id);
 
-    if (!affiliate) {
-      throw new NotFoundException(`No existe el afiliado: ${id}`);
-    }
-    return new AffiliateResponseDto(affiliate);
+  if (!removed) {
+    throw new NotFoundException(`No existe el afiliado: ${id}`);
   }
-
-  @Delete(':affiliateId')
-  @HttpCode(204)
-  remove(@Param('affiliateId') id: string): void {
-    const removed = this.affiliatesService.remove(id);
-    if (!removed) {
-      throw new NotFoundException(`No existe el afiliado: ${id}`);
-    }
-  }
+}
 }
