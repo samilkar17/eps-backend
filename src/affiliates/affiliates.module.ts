@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AffiliatesService } from './affiliates.service';
 import { AffiliatesController } from './affiliates.controller';
 import { DatabaseModule } from '../database/database.module';
-import { AffiliateRepository } from './repositories/affiliates.repository';
+import { AffiliateRepository } from './repositories/affiliate.repository';
 import { PrismaAffiliateRepository } from './repositories/prisma-affiliate.repository';
 
 @Module({

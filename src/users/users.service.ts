@@ -1,35 +1,29 @@
 import { Injectable } from '@nestjs/common';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './interfaces/user.interface';
-import { UsersRepository } from './repositories/user.repository';
+import { UserRepository } from './repositories/user.repository';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly usersRepository: UsersRepository) {}
+  constructor(private readonly usersRepository: UserRepository) {}
+
+  create(data: Omit<User, 'id'>): Promise<User> {
+    return this.usersRepository.create(data);
+  }
+
+  findAll(): Promise<User[]> {
+    return this.usersRepository.findAll();
+  }
 
   findOne(id: string): Promise<User | null> {
     return this.usersRepository.findById(id);
   }
 
-  async update(id: string, data: UpdateUserDto): Promise<User | null> {
-    const user = await this.findOne(id);
+  update(id: string, data: UpdateUserDto): Promise<User | null> {
+    return this.usersRepository.update(id, data);
+  }
 
-    if (!user) {
-      return null;
-    }
-
-    if (data.name !== undefined) {
-      user.name = data.name;
-    }
-
-    if (data.email !== undefined) {
-      user.email = data.email;
-    }
-
-    if (data.phone !== undefined) {
-      user.phone = data.phone;
-    }
-
-    return user;
+  remove(id: string): Promise<boolean> {
+    return this.usersRepository.remove(id);
   }
 }

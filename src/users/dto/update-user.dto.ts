@@ -1,12 +1,8 @@
-import { PartialType, PickType, OmitType } from '@nestjs/mapped-types';
+import { PartialType, PickType } from '@nestjs/mapped-types';
 import { CreateUserDto } from './create-user.dto';
 
 export class UpdateUserDto extends PartialType(
-  OmitType(CreateUserDto, [
-    'password',
-    'role',
-    'isActive',
-  ] as const),
+  PickType(CreateUserDto, ['name', 'email', 'phone'] as const),
   {
     skipNullProperties: false,
   },
