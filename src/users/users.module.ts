@@ -1,14 +1,16 @@
 import { Module } from '@nestjs/common';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
-import { UsersRepository } from './repositories/user.repository';
-import { InMemoryUsersRepository } from './repositories/in-memory-users.repository';
+import { UserRepository } from './repositories/user.repository';
+import { PrismaUserRepository } from './repositories/prisma-user.repository';
+import { DatabaseModule } from '../database/database.module';
 
 @Module({
+  imports:[DatabaseModule],
   providers: [
     UsersService,
-    { provide: UsersRepository, 
-      useClass: InMemoryUsersRepository 
+    { provide: UserRepository,
+      useClass:PrismaUserRepository
     },
   ],
   controllers: [UsersController],

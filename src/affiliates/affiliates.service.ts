@@ -6,7 +6,7 @@ import { AffiliateStatus } from './enums/affiliate-status.enum';
 import {
   AffiliateRepository,
   DuplicateAffiliateDocumentError,
-} from './repositories/affiliates.repository';
+} from './repositories/affiliate.repository';
 
 @Injectable()
 export class AffiliatesService {

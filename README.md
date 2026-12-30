@@ -6,7 +6,7 @@
 
 API REST de aprendizaje para gestionar afiliados de una EPS colombiana. El proyecto aplica NestJS, TypeScript, Prisma ORM y PostgreSQL para separar la validación HTTP, las reglas de negocio y la persistencia.
 
-**Estado actual.** El CRUD de afiliados persiste en PostgreSQL. El módulo de usuarios conserva un repositorio en memoria sin datos iniciales. La API todavía no tiene autenticación. Utiliza datos ficticios para los ejercicios.
+**Estado actual.** Los CRUD de afiliados y usuarios persisten en PostgreSQL mediante Prisma. La API todavía no tiene autenticación. Utiliza datos ficticios para los ejercicios.
 
 [Inicio rápido](#inicio-rápido) · [API](#api) · [Arquitectura](#arquitectura) · [Migraciones](#migraciones) · [Próximos pasos](#próximos-pasos)
 
@@ -81,7 +81,11 @@ La URL base local es `http://localhost:3000`. Envía los cuerpos con `Content-Ty
 | POST | `/affiliates` | 201 · Afiliado creado con estado `activo` |
 | PATCH | `/affiliates/:affiliateId` | 200 · Actualización parcial |
 | DELETE | `/affiliates/:affiliateId` | 204 · Eliminación sin cuerpo de respuesta |
-| PATCH | `/users/:userId` | Actualización de usuario en memoria; no hay usuarios iniciales |
+| GET | `/users` | 200 · Lista de usuarios |
+| GET | `/users/:userId` | 200 · Detalle de un usuario |
+| POST | `/users` | 201 · Usuario creado |
+| PATCH | `/users/:userId` | 200 · Actualización parcial |
+| DELETE | `/users/:userId` | 204 · Eliminación sin cuerpo de respuesta |
 
 ### Registrar y consultar un afiliado
 
@@ -116,6 +120,22 @@ El [DTO de actualización](src/affiliates/dto/update-affiliate.dto.ts) admite `n
 | `{}`, `{"name":null}` o `{"phone":null}` | 400 · Solicitud inválida |
 | `{"status":"inactivo"}` | 400 · Campo fuera del PATCH |
 
+### Registrar un usuario
+
+Envía este cuerpo a `POST /users` con datos ficticios
+
+```json
+{
+  "name": "Ana Torres",
+  "email": "ana@example.com",
+  "phone": "3001234567",
+  "role": "support",
+  "isActive": true
+}
+```
+
+El POST devuelve el UUID generado. Úsalo en `GET /users/:userId`, `PATCH /users/:userId` o `DELETE /users/:userId`. El PATCH admite `name`, `email` y `phone`. El modelo de usuarios no almacena contraseñas.
+
 ### Reglas de afiliación y errores
 
 - **Documento.** Texto de 6 a 12 caracteres. CC, TI y CE admiten dígitos; PA admite letras y dígitos. La combinación de tipo y número es única.
@@ -149,7 +169,7 @@ flowchart TD
 
 ### Usuarios
 
-[UsersModule](src/users/users.module.ts) registra [InMemoryUsersRepository](src/users/repositories/in-memory-users.repository.ts) para el contrato `UsersRepository`. Este módulo aún no utiliza PostgreSQL y su colección está vacía.
+[UsersModule](src/users/users.module.ts) registra [PrismaUserRepository](src/users/repositories/prisma-user.repository.ts) como implementación de `UserRepository`. El servicio delega las consultas y escrituras al repositorio mediante `PrismaService`.
 
 ### Organización del código
 
@@ -161,7 +181,7 @@ src/
 ├── affiliates/       CRUD, DTO, validadores y repositorio Prisma
 ├── common/           Pipes compartidos
 ├── database/         Módulo y servicio de Prisma
-├── users/            Perfiles y repositorio en memoria
+├── users/            CRUD, DTO y repositorio Prisma
 ├── utils/            Utilidades de fecha para Colombia
 ├── app.module.ts
 └── main.ts
@@ -185,6 +205,6 @@ Revisa el SQL generado antes de aplicarlo cuando necesites adaptar datos existen
 ## Próximos pasos
 
 - [x] Persistir el CRUD de afiliados con Prisma y PostgreSQL.
-- [ ] Incorporar persistencia al módulo de usuarios.
+- [x] Incorporar persistencia al módulo de usuarios.
 - [ ] Incorporar autenticación y autorización.
 - [ ] Documentar la API con OpenAPI y preparar un despliegue de demostración en AWS.

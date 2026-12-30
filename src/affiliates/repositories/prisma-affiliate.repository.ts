@@ -11,7 +11,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import {
   AffiliateRepository,
   DuplicateAffiliateDocumentError,
-} from './affiliates.repository';
+} from './affiliate.repository';
 
 import { Affiliate } from '../interfaces/affiliate.interface';
 import { AffiliateStatus } from '../enums/affiliate-status.enum';
